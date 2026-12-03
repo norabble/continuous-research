@@ -67,13 +67,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24" # npm 11: npm 10 (node 22) cannot install commit-pinned git deps
       - name: Mint App installation token
         id: app-token
-        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           app-id: \${{ secrets.CONTINUOUS_RESEARCH_APP_ID }}
           private-key: \${{ secrets.CONTINUOUS_RESEARCH_APP_PRIVATE_KEY }}
@@ -121,13 +121,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24" # npm 11: npm 10 (node 22) cannot install commit-pinned git deps
       - name: Mint App installation token
         id: app-token
-        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           app-id: \${{ secrets.CONTINUOUS_RESEARCH_APP_ID }}
           private-key: \${{ secrets.CONTINUOUS_RESEARCH_APP_PRIVATE_KEY }}
@@ -171,13 +171,13 @@ jobs:
     # two commits to the base branch still collide, the run fails loudly and is
     # safe to re-run: recording the same merge twice is a no-op.
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24" # npm 11: npm 10 (node 22) cannot install commit-pinned git deps
       - name: Mint App installation token
         id: app-token
-        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           app-id: \${{ secrets.CONTINUOUS_RESEARCH_APP_ID }}
           private-key: \${{ secrets.CONTINUOUS_RESEARCH_APP_PRIVATE_KEY }}
@@ -217,8 +217,6 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 # One deployment at a time, but never cancel one that is already running —
 # this matches GitHub's own Pages guidance, and cancelling is actively wrong
@@ -232,7 +230,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build-deploy:
+  build:
     # PR events matter only for data-PRs (the pending-updates section);
     # pushes to main and manual dispatch always rebuild.
     if: >-
@@ -240,12 +238,11 @@ jobs:
       contains(join(github.event.pull_request.labels.*.name, ','), 'data:')
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    environment:
-      name: github-pages
-      url: \${{ steps.deploy.outputs.page_url }}
+    outputs:
+      has_site: \${{ steps.package.outputs.has_site }}
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24" # npm 11: npm 10 (node 22) cannot install commit-pinned git deps
       - name: build
@@ -266,19 +263,46 @@ jobs:
       # required SHA pinning reject (the policy applies to nested
       # references). These two steps are what that composite does, minus its .git/.github/
       # dotfile excludes — _site/ is generator output, so there is nothing to exclude.
-      - name: Package site for Pages
+      - id: package
+        name: Package site for Pages
         if: hashFiles('_site/**') != ''
-        run: tar --dereference --hard-dereference -cvf "$RUNNER_TEMP/artifact.tar" -C _site .
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        run: |
+          tar --dereference --hard-dereference -cvf "$RUNNER_TEMP/artifact.tar" -C _site .
+          echo "has_site=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: hashFiles('_site/**') != ''
         with:
           name: github-pages
           path: \${{ runner.temp }}/artifact.tar
           retention-days: 1
           if-no-files-found: error
+
+  # Separate job from build so runner provisioning creates a natural gap after
+  # upload-artifact finalizes (avoiding GitHub's Twirp ArtifactService listing
+  # race, actions/deploy-pages#451), "Re-run failed jobs" retries deploy without
+  # uploading a duplicate github-pages artifact, and Pages/OIDC write scopes
+  # stay isolated from the build step.
+  deploy:
+    needs: build
+    if: needs.build.outputs.has_site == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: \${{ steps.deploy.outputs.page_url || steps.deploy-retry.outputs.page_url }}
+    steps:
       - id: deploy
-        if: hashFiles('_site/**') != ''
-        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
+        continue-on-error: true
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+      - name: Wait for artifact visibility before retry
+        if: steps.deploy.outcome == 'failure'
+        run: sleep 30
+      - id: deploy-retry
+        if: steps.deploy.outcome == 'failure'
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
 `;
 
 const SENSOR_REPAIR_WORKFLOW = `name: sensor-repair
@@ -325,11 +349,11 @@ jobs:
       contents: read
       issues: read
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # No credentials in .git/config for the agent's Bash to find.
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
       - uses: anthropics/claude-code-action@0fe28cdb64e23015219b0e478100b7105fd7dfa1 # v1
@@ -388,7 +412,7 @@ jobs:
             fi
             cp "repair-out/$f" "$RUNNER_TEMP/repair-artifact/$f"
           done
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sensor-repair-output
           path: \${{ runner.temp }}/repair-artifact
@@ -402,13 +426,13 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: sensor-repair-output
           path: \${{ runner.temp }}/repair-artifact
@@ -431,7 +455,7 @@ jobs:
           node --test
       - name: Mint App installation token
         id: app-token
-        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           app-id: \${{ secrets.CONTINUOUS_RESEARCH_APP_ID }}
           private-key: \${{ secrets.CONTINUOUS_RESEARCH_APP_PRIVATE_KEY }}
@@ -468,21 +492,34 @@ const INTERPRETATION_WORKFLOW = `---
 description: "Interpretation step: write the impact declaration for a new data edition onto its data-PR"
 on:
   pull_request:
-    types: [opened, reopened]
+    types: [labeled, reopened]
   bots:
     # TODO: your GitHub App's slug — the author of the engine's data-PRs.
     - your-app-slug
+# Mechanical data:-label gate: proposeDataPR opens the PR first and attaches
+# data:<descriptor> ~1s later, so gating on \`opened\` would skip every data-PR.
+# Triggering on \`labeled\` (filtered to data:*) catches new data-PRs without
+# running on non-data PRs or unrelated later labels; \`reopened\` supports retries.
+if: >-
+  (github.event.action == 'labeled' && startsWith(github.event.label.name, 'data:')) ||
+  (github.event.action == 'reopened' && contains(join(github.event.pull_request.labels.*.name, ','), 'data:'))
+# Engine/model are per-instance choices. This pairing is proven against
+# free-tier quotas (~16–25 API requests per session; smaller "lite"-class
+# models below gemini-3.1-flash-lite have failed the harness protocol).
+model: gemini-3.1-flash-lite
 engine:
-  # Engine/model are per-instance choices. This pairing is proven against
-  # free-tier quotas (~16–25 API requests per session; smaller "lite"-class
-  # models below gemini-3.1-flash-lite have failed the harness protocol).
   id: gemini
-  model: gemini-3.1-flash-lite
+max-turns: 20
 timeout-minutes: 15
 permissions:
   contents: read
   pull-requests: read
 safe-outputs:
+  # gh-aw v1.2+ treats gemini as a custom engine without built-in threat
+  # detection and falls back to copilot (which fails without a Copilot token
+  # and converts push_to_pull_request_branch -> create_pull_request under WTD2).
+  # Writes are already bounded by allowed-files on PR branches + human merge.
+  threat-detection: false
   push-to-pull-request-branch:
     # The interpretation contract: the agent may touch ONLY the impact
     # declaration and the living findings doc. allowed-files is the binding
@@ -504,9 +541,11 @@ claims.
 
 ## Guard
 
-First check the triggering pull request's labels. If it has no label starting
-with \`data:\`, stop immediately and do nothing. Otherwise, the part after
-\`data:\` is the **descriptor**.
+First check the triggering pull request's labels using the mounted \`github\`
+CLI (run \`github --help\` or \`github get_pull_request --help\` via shell — do
+not dump large git diffs). If it has no label starting with \`data:\`, stop
+immediately and do nothing. Otherwise, the part after \`data:\` is the
+**descriptor**.
 
 ## Read
 
@@ -555,14 +594,20 @@ description: "Comment resolution: address a reviewer's /resolve request on a dat
 on:
   slash_command:
     name: resolve
+model: gemini-3.1-flash-lite
 engine:
   id: gemini
-  model: gemini-3.1-flash-lite
+max-turns: 20
 timeout-minutes: 15
 permissions:
   contents: read
   pull-requests: read
 safe-outputs:
+  # gh-aw v1.2+ treats gemini as a custom engine without built-in threat
+  # detection and falls back to copilot (which fails without a Copilot token
+  # and converts push_to_pull_request_branch -> create_pull_request under WTD2).
+  # Writes are already bounded by allowed-files on PR branches + human merge.
+  threat-detection: false
   push-to-pull-request-branch:
     # Same contract as interpretation: the agent may touch ONLY the impact
     # declarations and the living findings doc.
@@ -582,10 +627,11 @@ request with changes on the PR branch, or explain why you can't.
 
 ## Guard
 
-Check the pull request's labels. If this is not a pull request, or it has no
-label starting with \`data:\`, reply (add-comment) that \`/resolve\` only
-applies to data-PRs, and stop. Otherwise the part after \`data:\` is the
-**descriptor**.
+Check the pull request's labels using the mounted \`github\` CLI (run
+\`github --help\` or \`github get_pull_request --help\` via shell). If this is
+not a pull request, or it has no label starting with \`data:\`, reply
+(add-comment) that \`/resolve\` only applies to data-PRs, and stop. Otherwise
+the part after \`data:\` is the **descriptor**.
 
 ## The request
 
