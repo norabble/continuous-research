@@ -492,16 +492,24 @@ const INTERPRETATION_WORKFLOW = `---
 description: "Interpretation step: write the impact declaration for a new data edition onto its data-PR"
 on:
   pull_request:
-    types: [opened, reopened]
+    types: [labeled, reopened]
   bots:
     # TODO: your GitHub App's slug — the author of the engine's data-PRs.
     - your-app-slug
+# Mechanical data:-label gate: proposeDataPR opens the PR first and attaches
+# data:<descriptor> ~1s later, so gating on \`opened\` would skip every data-PR.
+# Triggering on \`labeled\` (filtered to data:*) catches new data-PRs without
+# running on non-data PRs or unrelated later labels; \`reopened\` supports retries.
+if: >-
+  (github.event.action == 'labeled' && startsWith(github.event.label.name, 'data:')) ||
+  (github.event.action == 'reopened' && contains(join(github.event.pull_request.labels.*.name, ','), 'data:'))
 # Engine/model are per-instance choices. This pairing is proven against
 # free-tier quotas (~16–25 API requests per session; smaller "lite"-class
 # models below gemini-3.1-flash-lite have failed the harness protocol).
 model: gemini-3.1-flash-lite
 engine:
   id: gemini
+max-turns: 20
 timeout-minutes: 15
 permissions:
   contents: read
@@ -533,9 +541,11 @@ claims.
 
 ## Guard
 
-First check the triggering pull request's labels. If it has no label starting
-with \`data:\`, stop immediately and do nothing. Otherwise, the part after
-\`data:\` is the **descriptor**.
+First check the triggering pull request's labels using the mounted \`github\`
+CLI (run \`github --help\` or \`github get_pull_request --help\` via shell — do
+not dump large git diffs). If it has no label starting with \`data:\`, stop
+immediately and do nothing. Otherwise, the part after \`data:\` is the
+**descriptor**.
 
 ## Read
 
@@ -587,6 +597,7 @@ on:
 model: gemini-3.1-flash-lite
 engine:
   id: gemini
+max-turns: 20
 timeout-minutes: 15
 permissions:
   contents: read
@@ -616,10 +627,11 @@ request with changes on the PR branch, or explain why you can't.
 
 ## Guard
 
-Check the pull request's labels. If this is not a pull request, or it has no
-label starting with \`data:\`, reply (add-comment) that \`/resolve\` only
-applies to data-PRs, and stop. Otherwise the part after \`data:\` is the
-**descriptor**.
+Check the pull request's labels using the mounted \`github\` CLI (run
+\`github --help\` or \`github get_pull_request --help\` via shell). If this is
+not a pull request, or it has no label starting with \`data:\`, reply
+(add-comment) that \`/resolve\` only applies to data-PRs, and stop. Otherwise
+the part after \`data:\` is the **descriptor**.
 
 ## The request
 
