@@ -50,9 +50,13 @@ describe("scaffoldFiles", () => {
     expect(site).toContain("npx --yes github:norabble/continuous-research#v0.1.7 site");
     expect(site).toContain("pages: write");
     // A fresh scaffold ships site.enabled=false, so the engine writes no
-    // _site/ — the package/upload/deploy steps must all be gated on the
-    // build having produced output, or every PR/push fails CI out of the box.
-    expect(site.match(/if: hashFiles\('_site\/\*\*'\) != ''/g)).toHaveLength(3);
+    // _site/ — packaging/uploading must be gated on _site/ existing and the
+    // separate deploy job must gate on build.outputs.has_site == 'true', or
+    // every PR/push fails CI out of the box.
+    expect(site.match(/if: hashFiles\('_site\/\*\*'\) != ''/g)).toHaveLength(2);
+    expect(site).toContain("needs: build");
+    expect(site).toContain("if: needs.build.outputs.has_site == 'true'");
+    expect(site).toContain("if: steps.deploy.outcome == 'failure'");
     // PR builds must run in base context (pull_request_target): the default
     // github-pages environment branch policy only lets the default branch
     // deploy, and pull_request runs deploy from refs/pull/N/merge.
@@ -65,7 +69,9 @@ describe("scaffoldFiles", () => {
         "      contains(join(github.event.pull_request.labels.*.name, ','), 'data:')",
     );
     // Literal Actions expressions must survive (not TS interpolation).
-    expect(site).toContain("url: ${{ steps.deploy.outputs.page_url }}");
+    expect(site).toContain(
+      "url: ${{ steps.deploy.outputs.page_url || steps.deploy-retry.outputs.page_url }}",
+    );
     expect(site).toContain("GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}");
   });
 
@@ -81,6 +87,8 @@ describe("scaffoldFiles", () => {
     const res = byPath(".github/workflows/comment-resolution.md");
     expect(res).toContain("slash_command:");
     expect(res).toContain("name: resolve");
+    expect(res).toContain("\nmodel: gemini-3.1-flash-lite\n");
+    expect(res).toContain("threat-detection: false");
     // Sanitized comment interpolation must survive as a literal expression,
     // with no stray escaping around backticks.
     expect(res).toContain("${{ steps.sanitized.outputs.text }}");
@@ -96,7 +104,7 @@ describe("scaffoldFiles", () => {
   it("sense.yml mints an App token and hands it to the engine", () => {
     const sense = byPath(".github/workflows/sense.yml");
     expect(sense).toContain(
-      "actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2",
+      "actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0",
     );
     // Literal Actions expressions must survive (not TS interpolation).
     expect(sense).toContain("app-id: ${{ secrets.CONTINUOUS_RESEARCH_APP_ID }}");
@@ -136,6 +144,8 @@ describe("scaffoldFiles", () => {
 
   it("interpretation.md carries the proven gh-aw safe-output contract", () => {
     const interp = byPath(".github/workflows/interpretation.md");
+    expect(interp).toContain("\nmodel: gemini-3.1-flash-lite\n");
+    expect(interp).toContain("threat-detection: false");
     expect(interp).toContain("push-to-pull-request-branch:");
     expect(interp).toContain("protected-files: allowed");
     expect(interp).toContain('".research/impact/*.md"');

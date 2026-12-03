@@ -40,8 +40,8 @@ Merge authority stays with you. Agents only ever propose.
   and that lock is what runs. Two adopters on different gh-aw versions therefore
   get different locks from identical sources. Pin it deliberately —
   `gh extension install github/gh-aw --pin vX.Y.Z` — and upgrade as its own
-  reviewed change. Both reference instances are qualified on **v0.83.4**
-  (2026-07-29).
+  reviewed change. The reference scaffold is qualified on **v1.2.2**
+  (2026-12-02; v0.82.8–v0.85.3 were later added to gh-aw's blocked versions).
 - An inference credential for the agent layer (see *Agent layer* below —
   a free-tier Gemini API key is the proven zero-cost path).
 
