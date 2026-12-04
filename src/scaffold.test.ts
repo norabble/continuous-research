@@ -151,8 +151,8 @@ describe("scaffoldFiles", () => {
     expect(interp).toContain("protected-files: allowed");
     expect(interp).toContain('".research/impact/*.md"');
     expect(interp).toContain('"findings.md"');
-    expect(interp).toContain("types: [labeled, reopened]");
-    expect(interp).toContain("startsWith(github.event.label.name, 'data:')");
+    expect(interp).toContain("types: [opened, reopened]");
+    expect(interp).toContain("startsWith(github.event.pull_request.head.ref, 'data/')");
     // Instance-specific TODOs the author must fill in.
     expect(interp).toContain("your-app-slug");
     // The annotation example must be a fenced block, NOT an HTML comment —

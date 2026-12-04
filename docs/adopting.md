@@ -244,6 +244,17 @@ all at once. This is the checklist proven on the sample, in order:
      `upload-pages-artifact` composite _fails_ this policy, because it calls
      `upload-artifact` by tag internally and the rule reaches nested
      references).
+   - **Actions → Policies (public repos, enforced since 2026-12-02):** GitHub
+     blocks `pull_request_target` by default on public repositories unless an
+     Actions event policy allows it (`startup_failure` with 0 jobs). Add
+     **workflow-path-scoped** allowlist policies for each workflow that uses
+     `pull_request_target` — never a repo-wide policy allowing only
+     `pull_request_target`, because event policies are allowlists and would
+     block `push`/`pull_request`/`schedule` on every other workflow:
+     - `.github/workflows/site.yml`: allow `pull_request_target`, `push`,
+       `schedule`, `workflow_dispatch`.
+     - `.github/workflows/merged.yml` (and `.github/workflows/decline.yml` if
+       switched to `pull_request_target`): allow `pull_request_target`.
    - Data-PR-event site deploys pass the `github-pages` environment's
      default deployment-branch policy (default branch only) as scaffolded:
      the site workflow triggers on `pull_request_target`, so the run stays
@@ -274,16 +285,14 @@ either move reintroduces exactly the capability the two-job split removes.
 
 One cross-workflow interaction worth knowing: the same App identity that
 authors data-PRs also authors `sensor-repair`'s fix PRs (the `ship` job
-mints and pushes with the same App token), so the interpretation workflow's
-`pull_request` trigger — scoped to that App's bots — fires on fix PRs too.
-Today the only guard against that is the interpretation prompt's own
-instruction to stop on any PR without a `data:` label, and fix-PR bodies
-deliberately embed untrusted source-response samples as evidence. The blast
-radius stays bounded regardless: the interpretation agent's safe-outputs are
-still confined to writing an impact declaration and `findings.md` on the PR
-branch, and every write is human-reviewed before merge. A mechanical (not
-prompt-level) `data:`-label gate on the interpretation trigger is tracked in
-the [backlog](./backlog.md).
+mints and pushes with the same App token). The scaffolded interpretation
+workflow gates mechanically on `startsWith(github.event.pull_request.head.ref,
+'data/')`, so `fix/sensor-*` PRs are skipped in `pre_activation` without
+launching the agent (while keeping `opened`/`reopened` triggers, which gh-aw
+v1.2+ requires for same-repo bot PR checkouts). Even if triggered manually,
+the interpretation agent's safe-outputs remain confined to `.research/impact/`
+and `findings.md` on the PR branch, and every write is human-reviewed before
+merge.
 
 ## Publishing the live site
 

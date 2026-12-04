@@ -492,17 +492,16 @@ const INTERPRETATION_WORKFLOW = `---
 description: "Interpretation step: write the impact declaration for a new data edition onto its data-PR"
 on:
   pull_request:
-    types: [labeled, reopened]
+    types: [opened, reopened]
   bots:
     # TODO: your GitHub App's slug — the author of the engine's data-PRs.
     - your-app-slug
-# Mechanical data:-label gate: proposeDataPR opens the PR first and attaches
-# data:<descriptor> ~1s later, so gating on \`opened\` would skip every data-PR.
-# Triggering on \`labeled\` (filtered to data:*) catches new data-PRs without
-# running on non-data PRs or unrelated later labels; \`reopened\` supports retries.
-if: >-
-  (github.event.action == 'labeled' && startsWith(github.event.label.name, 'data:')) ||
-  (github.event.action == 'reopened' && contains(join(github.event.pull_request.labels.*.name, ','), 'data:'))
+# Mechanical data-PR gate: gh-aw v1.2.2's checkout_pr_branch.cjs only trusts
+# same-repo bot actors on [opened, synchronize, ready_for_review, reopened]
+# (not \`labeled\`), and proposeDataPR attaches the data: label ~1s after opening.
+# Gating on head.ref (\`data/<descriptor>\`, set by branchFor()) is present on
+# \`opened\`, skips all non-data PRs at 0 token cost, and satisfies the bot check.
+if: startsWith(github.event.pull_request.head.ref, 'data/')
 # Engine/model are per-instance choices. This pairing is proven against
 # free-tier quotas (~16–25 API requests per session; smaller "lite"-class
 # models below gemini-3.1-flash-lite have failed the harness protocol).
