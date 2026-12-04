@@ -87,7 +87,7 @@ describe("scaffoldFiles", () => {
     const res = byPath(".github/workflows/comment-resolution.md");
     expect(res).toContain("slash_command:");
     expect(res).toContain("name: resolve");
-    expect(res).toContain("\nmodel: gemini-3.1-flash-lite\n");
+    expect(res).toContain("\nmodel: gemini-3.5-flash-lite\n");
     expect(res).toContain("threat-detection: false");
     // Sanitized comment interpolation must survive as a literal expression,
     // with no stray escaping around backticks.
@@ -144,7 +144,7 @@ describe("scaffoldFiles", () => {
 
   it("interpretation.md carries the proven gh-aw safe-output contract", () => {
     const interp = byPath(".github/workflows/interpretation.md");
-    expect(interp).toContain("\nmodel: gemini-3.1-flash-lite\n");
+    expect(interp).toContain("\nmodel: gemini-3.5-flash-lite\n");
     expect(interp).toContain("\nmax-turns: 20\n");
     expect(interp).toContain("threat-detection: false");
     expect(interp).toContain("push-to-pull-request-branch:");

@@ -125,7 +125,7 @@ workflows: the agent runs read-only; writes land only through sanitized
    [gh-aw repo](https://github.com/github/gh-aw) — the scaffold's patterns
    cover most of it, but they are examples, not the spec.)
 2. **Choose engine/model.** The scaffold defaults to
-   `gemini-3.1-flash-lite`, the configuration proven in the sample. The
+   `gemini-3.5-flash-lite`, the configuration proven in the sample. The
    empirics that matter (measured 2026-07-02): one gh-aw session costs
    **~16–25 API requests**, so a 500-requests/day free tier sustains ~20–30
    sessions/day, while 20-RPD models leave **no headroom for even one
