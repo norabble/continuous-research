@@ -145,7 +145,8 @@ describe("scaffoldFiles", () => {
   it("interpretation.md carries the proven gh-aw safe-output contract", () => {
     const interp = byPath(".github/workflows/interpretation.md");
     expect(interp).toContain("\nmodel: gemini-3.5-flash-lite\n");
-    expect(interp).toContain("\nmax-turns: 20\n");
+    expect(interp).toContain("\nmax-turns: 35\n");
+    expect(interp).toContain("github pull_request_read");
     expect(interp).toContain("threat-detection: false");
     expect(interp).toContain("push-to-pull-request-branch:");
     expect(interp).toContain("protected-files: allowed");

@@ -508,7 +508,7 @@ if: startsWith(github.event.pull_request.head.ref, 'data/')
 model: gemini-3.5-flash-lite
 engine:
   id: gemini
-max-turns: 20
+max-turns: 35
 timeout-minutes: 15
 permissions:
   contents: read
@@ -540,10 +540,11 @@ claims.
 
 ## Guard
 
-First check the triggering pull request's labels using the mounted \`github\`
-CLI (run \`github --help\` or \`github get_pull_request --help\` via shell — do
-not dump large git diffs). If it has no label starting with \`data:\`, stop
-immediately and do nothing. Otherwise, the part after \`data:\` is the
+First check the triggering pull request's labels via shell using the mounted
+\`github\` CLI in JSON argument mode:
+\`github pull_request_read '{"method":"get","owner":"<owner>","repo":"<repo>","pullNumber":<number>}'\`
+(do not dump large git diffs). If it has no label starting with \`data:\`,
+stop immediately and do nothing. Otherwise, the part after \`data:\` is the
 **descriptor**.
 
 ## Read
@@ -551,7 +552,8 @@ immediately and do nothing. Otherwise, the part after \`data:\` is the
 Check out the PR's branch. Read:
 
 1. TODO: the new edition's artifact(s) for this project — describe where the
-   sensor/pipeline writes them, e.g. \`data/<source>/<descriptor>.json\`.
+   sensor/pipeline writes them, e.g. \`data/<source>/<descriptor>.json\` (note:
+   if \`data/\` is gitignored, read it via shell \`cat\` rather than file tools).
 2. \`findings.md\` — the living prose. Each claim paragraph is followed by an
    invisible HTML-comment annotation. Its inner content has this form (the
    line in the file is wrapped as an HTML comment):
@@ -596,7 +598,7 @@ on:
 model: gemini-3.5-flash-lite
 engine:
   id: gemini
-max-turns: 20
+max-turns: 35
 timeout-minutes: 15
 permissions:
   contents: read
@@ -626,11 +628,12 @@ request with changes on the PR branch, or explain why you can't.
 
 ## Guard
 
-Check the pull request's labels using the mounted \`github\` CLI (run
-\`github --help\` or \`github get_pull_request --help\` via shell). If this is
-not a pull request, or it has no label starting with \`data:\`, reply
-(add-comment) that \`/resolve\` only applies to data-PRs, and stop. Otherwise
-the part after \`data:\` is the **descriptor**.
+Check the pull request's labels via shell using the mounted \`github\` CLI in
+JSON argument mode:
+\`github pull_request_read '{"method":"get","owner":"<owner>","repo":"<repo>","pullNumber":<number>}'\`.
+If this is not a pull request, or it has no label starting with \`data:\`,
+reply (add-comment) that \`/resolve\` only applies to data-PRs, and stop.
+Otherwise the part after \`data:\` is the **descriptor**.
 
 ## The request
 
