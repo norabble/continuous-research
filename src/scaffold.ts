@@ -492,24 +492,23 @@ const INTERPRETATION_WORKFLOW = `---
 description: "Interpretation step: write the impact declaration for a new data edition onto its data-PR"
 on:
   pull_request:
-    types: [labeled, reopened]
+    types: [opened, reopened]
   bots:
     # TODO: your GitHub App's slug — the author of the engine's data-PRs.
     - your-app-slug
-# Mechanical data:-label gate: proposeDataPR opens the PR first and attaches
-# data:<descriptor> ~1s later, so gating on \`opened\` would skip every data-PR.
-# Triggering on \`labeled\` (filtered to data:*) catches new data-PRs without
-# running on non-data PRs or unrelated later labels; \`reopened\` supports retries.
-if: >-
-  (github.event.action == 'labeled' && startsWith(github.event.label.name, 'data:')) ||
-  (github.event.action == 'reopened' && contains(join(github.event.pull_request.labels.*.name, ','), 'data:'))
+# Mechanical data-PR gate: gh-aw v1.2.2's checkout_pr_branch.cjs only trusts
+# same-repo bot actors on [opened, synchronize, ready_for_review, reopened]
+# (not \`labeled\`), and proposeDataPR attaches the data: label ~1s after opening.
+# Gating on head.ref (\`data/<descriptor>\`, set by branchFor()) is present on
+# \`opened\`, skips all non-data PRs at 0 token cost, and satisfies the bot check.
+if: startsWith(github.event.pull_request.head.ref, 'data/')
 # Engine/model are per-instance choices. This pairing is proven against
 # free-tier quotas (~16–25 API requests per session; smaller "lite"-class
 # models below gemini-3.1-flash-lite have failed the harness protocol).
-model: gemini-3.1-flash-lite
+model: gemini-3.5-flash-lite
 engine:
   id: gemini
-max-turns: 20
+max-turns: 35
 timeout-minutes: 15
 permissions:
   contents: read
@@ -541,10 +540,11 @@ claims.
 
 ## Guard
 
-First check the triggering pull request's labels using the mounted \`github\`
-CLI (run \`github --help\` or \`github get_pull_request --help\` via shell — do
-not dump large git diffs). If it has no label starting with \`data:\`, stop
-immediately and do nothing. Otherwise, the part after \`data:\` is the
+First check the triggering pull request's labels via shell using the mounted
+\`github\` CLI in JSON argument mode:
+\`github pull_request_read '{"method":"get","owner":"<owner>","repo":"<repo>","pullNumber":<number>}'\`
+(do not dump large git diffs). If it has no label starting with \`data:\`,
+stop immediately and do nothing. Otherwise, the part after \`data:\` is the
 **descriptor**.
 
 ## Read
@@ -552,7 +552,8 @@ immediately and do nothing. Otherwise, the part after \`data:\` is the
 Check out the PR's branch. Read:
 
 1. TODO: the new edition's artifact(s) for this project — describe where the
-   sensor/pipeline writes them, e.g. \`data/<source>/<descriptor>.json\`.
+   sensor/pipeline writes them, e.g. \`data/<source>/<descriptor>.json\` (note:
+   if \`data/\` is gitignored, read it via shell \`cat\` rather than file tools).
 2. \`findings.md\` — the living prose. Each claim paragraph is followed by an
    invisible HTML-comment annotation. Its inner content has this form (the
    line in the file is wrapped as an HTML comment):
@@ -594,10 +595,10 @@ description: "Comment resolution: address a reviewer's /resolve request on a dat
 on:
   slash_command:
     name: resolve
-model: gemini-3.1-flash-lite
+model: gemini-3.5-flash-lite
 engine:
   id: gemini
-max-turns: 20
+max-turns: 35
 timeout-minutes: 15
 permissions:
   contents: read
@@ -627,11 +628,12 @@ request with changes on the PR branch, or explain why you can't.
 
 ## Guard
 
-Check the pull request's labels using the mounted \`github\` CLI (run
-\`github --help\` or \`github get_pull_request --help\` via shell). If this is
-not a pull request, or it has no label starting with \`data:\`, reply
-(add-comment) that \`/resolve\` only applies to data-PRs, and stop. Otherwise
-the part after \`data:\` is the **descriptor**.
+Check the pull request's labels via shell using the mounted \`github\` CLI in
+JSON argument mode:
+\`github pull_request_read '{"method":"get","owner":"<owner>","repo":"<repo>","pullNumber":<number>}'\`.
+If this is not a pull request, or it has no label starting with \`data:\`,
+reply (add-comment) that \`/resolve\` only applies to data-PRs, and stop.
+Otherwise the part after \`data:\` is the **descriptor**.
 
 ## The request
 
