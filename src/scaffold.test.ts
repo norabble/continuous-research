@@ -217,4 +217,15 @@ describe("scaffoldFiles", () => {
     expect(site).toContain("cancel-in-progress: false");
     expect(site).not.toContain("cancel-in-progress: true");
   });
+
+  it("every scaffolded checkout disables persist-credentials", () => {
+    for (const file of scaffoldFiles()) {
+      if (!file.path.endsWith(".yml")) continue;
+      const checkouts = [...file.content.matchAll(/uses: actions\/checkout@/g)].length;
+      const disabled = [...file.content.matchAll(/persist-credentials:\s*false/g)].length;
+      expect(disabled, `${file.path} should set persist-credentials: false on every checkout`).toBe(
+        checkouts,
+      );
+    }
+  });
 });

@@ -87,4 +87,30 @@ describe("parseDetectionResult", () => {
     );
     expect(() => parseDetectionResult("42")).toThrow(/must be a JSON object/);
   });
+
+  it("rejects unsafe artifact paths (traversal, absolute, backslashes, reserved dirs)", () => {
+    const unsafe = [
+      "",
+      "  ",
+      "/etc/passwd",
+      "data/",
+      "../secrets.txt",
+      "data/../../etc/passwd",
+      "./data/file.json",
+      "data//file.json",
+      "data\\btcusd\\file.json",
+      "data/file\0.json",
+      ".git/config",
+      ".github/workflows/evil.yml",
+      ".GITHUB/workflows/evil.yml",
+      ".research/config.json",
+      ".research/source-firewall.json",
+    ];
+    for (const bad of unsafe) {
+      expect(
+        () => parseDetectionResult(JSON.stringify({ ...changed, artifacts: [bad] })),
+        `expected ${JSON.stringify(bad)} to be rejected`,
+      ).toThrow(/artifact path/);
+    }
+  });
 });
