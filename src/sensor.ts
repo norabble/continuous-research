@@ -56,6 +56,40 @@ function readString(obj: Record<string, unknown>, key: string, label: string = k
   return v;
 }
 
+const RESERVED_ARTIFACT_ROOTS = new Set([".git", ".github", ".research"]);
+
+/**
+ * Validates a sensor-reported artifact path before the engine reads it from
+ * the working tree and commits it to the data-PR branch. Must be a normalized
+ * repo-relative POSIX path with no traversal, backslashes, or writes into
+ * reserved repository control directories (`.git`, `.github`, `.research`).
+ */
+export function assertSafeArtifactPath(artifactPath: string): string {
+  if (
+    artifactPath.trim() === "" ||
+    artifactPath !== artifactPath.trim() ||
+    artifactPath.includes("\0") ||
+    artifactPath.includes("\\") ||
+    artifactPath.startsWith("/") ||
+    artifactPath.endsWith("/")
+  ) {
+    throw new Error(`detection result artifact path is invalid: ${JSON.stringify(artifactPath)}`);
+  }
+  const segments = artifactPath.split("/");
+  if (segments.some((seg) => seg === "" || seg === "." || seg === "..")) {
+    throw new Error(
+      `detection result artifact path must be a normalized relative path: ${JSON.stringify(artifactPath)}`,
+    );
+  }
+  const root = segments[0]?.toLowerCase() ?? "";
+  if (RESERVED_ARTIFACT_ROOTS.has(root)) {
+    throw new Error(
+      `detection result artifact path may not target ${segments[0]}/: ${JSON.stringify(artifactPath)}`,
+    );
+  }
+  return artifactPath;
+}
+
 function parseArtifacts(value: unknown): string[] {
   if (value === undefined) return [];
   if (!Array.isArray(value)) {
@@ -65,7 +99,7 @@ function parseArtifacts(value: unknown): string[] {
   if (!arr.every((v): v is string => typeof v === "string")) {
     throw new Error('detection result "artifacts" must be an array of strings');
   }
-  return arr;
+  return arr.map(assertSafeArtifactPath);
 }
 
 function parseSources(value: unknown): ProvenanceSourceInput[] | undefined {
