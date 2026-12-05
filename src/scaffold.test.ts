@@ -136,7 +136,12 @@ describe("scaffoldFiles", () => {
     const repair = byPath(".github/workflows/sensor-repair.yml");
     expect(repair).toContain("anthropics/claude-code-action");
     expect(repair).toContain("allowed_bots");
-    expect(repair).toContain("needs: repair"); // two-job token isolation
+    // Three-job token isolation: repair -> tokenless verify -> code-exec-free ship.
+    expect(repair).toContain("needs: repair");
+    expect(repair).toContain("needs: verify");
+    const shipSection = repair.slice(repair.indexOf("\n  ship:\n"));
+    expect(shipSection).not.toContain("node --test");
+    expect(shipSection).toContain("grep -q '\\.\\.'");
     // Actions expressions survived TS-template escaping into the output:
     expect(repair).toContain("${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}");
     expect(repair).toContain("${GH_TOKEN}"); // shell brace expansion intact too
