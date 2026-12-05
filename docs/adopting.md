@@ -269,19 +269,24 @@ all at once. This is the checklist proven on the sample, in order:
 
 **The sensor-repair agent's threat model.** If you keep the optional
 `sensor-repair.yml` Claude Code integration, understand what makes it safe on
-a public repo. The workflow is split into two jobs so a **write-capable
-GitHub token never enters the agent's environment**: the `repair` job runs
-the agent with a read-only token and captures its fix as an uploaded
-artifact; the deterministic `ship` job re-applies that patch (the sensor file
-only, enforced mechanically), re-runs the tests, and only then mints a
-downscoped App token to push the branch and open the PR. The agent reads
-untrusted content (the sensor-drift issue, live API responses) over open
-egress, so nothing in its environment may be worth stealing. The **Claude
-OAuth token is the consciously accepted residual**: open egress is required
-for source discovery, so exfiltration cannot be prevented outright —
+a public repo. The workflow is split into three jobs so a **write-capable
+GitHub token never shares a runner with the agent or its code**: the `repair`
+job runs the agent with a read-only token and captures its fix as an uploaded
+artifact; the tokenless `verify` job re-applies that patch (the sensor file
+only, enforced mechanically) and runs the tests in a clean runner with no
+write secrets; and the deterministic `ship` job re-applies the sensor patch
+without executing it, mints a downscoped App token, and pushes the branch and
+PR. Keeping tests out of `ship` matters because importing the patched sensor
+executes agent-authored code — in the same runner as `ship`, a prompt-injected
+sensor could tamper with `PATH` or spawn a watcher to intercept the App token.
+The agent reads untrusted content (the sensor-drift issue, live API responses)
+over open egress, so nothing in its environment may be worth stealing. The
+**Claude OAuth token is the consciously accepted residual**: open egress is
+required for source discovery, so exfiltration cannot be prevented outright —
 revocation is the backstop. Do **not** broaden the agent's `--allowedTools`
-list or add a write token to the `repair` job without re-doing this analysis;
-either move reintroduces exactly the capability the two-job split removes.
+list, run tests inside `ship`, or add a write token to `repair` or `verify`
+without re-doing this analysis; those moves reintroduce exactly the capability
+the three-job split removes.
 
 One cross-workflow interaction worth knowing: the same App identity that
 authors data-PRs also authors `sensor-repair`'s fix PRs (the `ship` job

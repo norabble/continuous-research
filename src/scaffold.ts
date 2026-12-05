@@ -312,16 +312,18 @@ const SENSOR_REPAIR_WORKFLOW = `name: sensor-repair
 # agnostic; this workflow is a documented integration with
 # anthropics/claude-code-action, proven on continuous-research-sample.
 #
-# Agentic code fix for sensor drift, split into two jobs so the agent never
-# holds a write-capable token:
+# Agentic code fix for sensor drift, split into three jobs so untrusted
+# agent-authored code NEVER runs in the same runner as a write-capable token:
 #   repair — the agent researches a replacement source and edits the sensor
 #            in the working tree (read-only GITHUB_TOKEN), then leaves its
 #            fix as an uploaded artifact (patch + PR text).
-#   ship   — deterministic: re-applies the patch (sensor file only,
-#            enforced mechanically), re-runs tests, then pushes the branch
-#            and opens/updates the PR with a freshly minted, downscoped App
-#            token. "Re-run failed jobs" retries ship without a new agent
-#            run.
+#   verify — tokenless gate: re-applies the patch (sensor file only, enforced
+#            mechanically) and runs tests (which import the sensor) in a
+#            clean runner with NO write secrets.
+#   ship   — deterministic, no code execution: re-applies the sensor patch
+#            only, mints a downscoped App token, and pushes the branch /
+#            opens the PR without running tests or sensor code. "Re-run
+#            failed jobs" retries ship without a new agent run.
 # The agent reads untrusted content (the drift issue, live API responses)
 # with open egress, so nothing in its environment may be worth stealing.
 on:
@@ -361,7 +363,7 @@ jobs:
           claude_code_oauth_token: \${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # Read-only, passed explicitly: otherwise the action mints a
           # token from a Claude App installation, which may carry write
-          # scopes — exactly what this two-job structure exists to avoid.
+          # scopes — exactly what this three-job structure exists to avoid.
           github_token: \${{ secrets.GITHUB_TOKEN }}
           # TODO: your GitHub App's slug — the actor that labels drift
           # issues. Never "*" on a public repo.
@@ -419,7 +421,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  ship:
+  verify:
     needs: repair
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -436,12 +438,45 @@ jobs:
         with:
           name: sensor-repair-output
           path: \${{ runner.temp }}/repair-artifact
-      - name: Apply and verify the patch
+      - name: Apply and test the patch (no write secrets)
         # TODO: replace sensor.mjs (twice) and \`node --test\` with your
-        # sensor file and test command.
+        # sensor file and test command. Tests run in this tokenless job so
+        # untrusted agent-authored code never shares a runner with the App
+        # token minted in ship.
         run: |
           branch="$(head -n1 "$RUNNER_TEMP/repair-artifact/branch")"
-          if ! printf '%s' "$branch" | grep -Eq '^fix/sensor-[A-Za-z0-9.-]+$'; then
+          if ! printf '%s' "$branch" | grep -Eq '^fix/sensor-[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$' || printf '%s' "$branch" | grep -q '\\.\\.'; then
+            echo "::error::branch name does not match fix/sensor-<host>: $branch"
+            exit 1
+          fi
+          git apply --include=sensor.mjs "$RUNNER_TEMP/repair-artifact/sensor.patch"
+          changed="$(git diff --name-only)"
+          if [ "$changed" != "sensor.mjs" ]; then
+            echo "::error::patch changed more than the sensor: $changed"
+            exit 1
+          fi
+          node --test
+
+  ship:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sensor-repair-output
+          path: \${{ runner.temp }}/repair-artifact
+      - name: Apply the patch (no code execution)
+        # TODO: replace sensor.mjs (twice) with your sensor file. Do NOT run
+        # tests here — ship mints the write-capable App token below.
+        run: |
+          branch="$(head -n1 "$RUNNER_TEMP/repair-artifact/branch")"
+          if ! printf '%s' "$branch" | grep -Eq '^fix/sensor-[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$' || printf '%s' "$branch" | grep -q '\\.\\.'; then
             echo "::error::branch name does not match fix/sensor-<host>: $branch"
             exit 1
           fi
@@ -452,14 +487,14 @@ jobs:
             echo "::error::patch changed more than the sensor: $changed"
             exit 1
           fi
-          node --test
       - name: Mint App installation token
         id: app-token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           app-id: \${{ secrets.CONTINUOUS_RESEARCH_APP_ID }}
           private-key: \${{ secrets.CONTINUOUS_RESEARCH_APP_PRIVATE_KEY }}
-          # Exactly what shipping needs; minted only after the agent exited.
+          # Exactly what shipping needs; minted in a job that never executes
+          # agent-authored code.
           permission-contents: write
           permission-pull-requests: write
       - name: Push the fix branch and open or update the PR
@@ -475,11 +510,11 @@ jobs:
           printf '\\nFixes #%s.\\n' "$ISSUE_NUMBER" >> "$body"
           git config user.name "your-app-slug[bot]"
           git config user.email "TODO+your-app-slug[bot]@users.noreply.github.com"
-          git remote set-url origin "https://x-access-token:\${GH_TOKEN}@github.com/\${GITHUB_REPOSITORY}.git"
           git checkout -B "$BRANCH"
           git add sensor.mjs
           git commit -m "$title"
-          git push --force origin "$BRANCH"
+          auth="$(printf 'x-access-token:%s' "\${GH_TOKEN}" | base64 -w0)"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic \${auth}" push --force origin "$BRANCH"
           existing="$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')"
           if [ -n "$existing" ]; then
             gh pr edit "$existing" --title "$title" --body-file "$body"
